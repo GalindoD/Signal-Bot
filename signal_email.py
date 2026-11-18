@@ -108,7 +108,7 @@ rule1_tickers = ["AAPL", "AEM", "AGI", "ANET", "ASML", "AU", "AVGO", "AMZN",
 
 index_tickers = ["QQQ", "VOO"]
 
-crypto_alts = ["BTC-USD", "SOL-USD", "SUI20947-USD", "SLV", "PAXG-USD", 
+crypto_alts = ["BTC-USD", "SOL-USD", "SUI20947-USD", "HYPE32196-USD", "SLV", "PAXG-USD", 
                "URA", "COPX", "PPLT", "PALL", "LIT"]
 
 other_tickers = [
