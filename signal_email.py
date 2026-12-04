@@ -100,16 +100,20 @@ def create_signal_df(df, ticker):
 
 rule1_tickers = ["AAPL", "AEM", "AGI", "ANET", "ASML", "AU", "AVGO", "AMZN",
                  "BRK-B",
-                 "DXCM", "EME", "FIX", "FN", "FNV", "FTNT", "GCT", "GFI", "GMED", 
-                 "GOOG", "GRMN", "INTU", "ISRG", "MEDP", "META", "MPWR", "MSFT", "MU",
+                 "DXCM", "EME", "FIX", "FN", "FNV", "FTNT", "GCT", 
+                 "GFI", "GMED", 
+                 "GOOG", "GRMN", "INTU", 
+                 "ISRG", "MEDP", "META", "MPWR", "MSFT", "MU",
                  "NFLX", "NVDA", "OR", "PAYC", "RMD", "ROL", "SCCO", "TSM", "TW", 
                  "UI", "V", "VEEV", "WPM"
                  ]
 
 index_tickers = ["QQQ", "VOO"]
 
-crypto_alts = ["BTC-USD", "SOL-USD", "SUI20947-USD", "HYPE32196-USD", "SLV", "PAXG-USD", 
-               "URA", "COPX", "PPLT", "PALL", "LIT"]
+crypto_alts = ["BTC-USD", 
+               "SOL-USD", "SUI20947-USD", "HYPE32196-USD", "SLV", "PAXG-USD", 
+               "URA", "COPX", "PPLT", "PALL", 
+               "LIT"]
 
 other_tickers = [
     "005930.KS", 
@@ -210,8 +214,11 @@ def calculate_EPS(ticker):
 def calculate_GrowthRate(ticker):
     AnalystGrowth = ticker.growth_estimates["stockTrend"]["+1y"]
     income_stmt = ticker.financials
-    each_year_metrics = income_stmt.loc[['Diluted EPS']] if 'Diluted EPS' in income_stmt.index else income_stmt.loc[['Net Income']]
-    eps_series = each_year_metrics.loc['Diluted EPS'].dropna().sort_index()
+    net_income = income_stmt.loc[income_stmt.index.str.startswith("Net Income")].iloc[0]
+    # TODO: simplify (might be doubling the next two sentences)
+    each_year_metrics = income_stmt.loc[['Diluted EPS']] if 'Diluted EPS' in income_stmt.index else net_income
+    eps_series = each_year_metrics.loc['Diluted EPS'].dropna().sort_index() if 'Diluted EPS' in each_year_metrics.index else net_income.dropna().sort_index()
+
 
     if len(eps_series) > 1:
         beginning_val = eps_series.iloc[0]
@@ -222,37 +229,55 @@ def calculate_GrowthRate(ticker):
         else:
             cagr = (ending_val - beginning_val + abs(beginning_val) / abs(beginning_val) ) ** (1 / num_years) - 1
 
+
     GR = cagr
     if GR > 0.2:
         GR = 0.2
-  
+
+    GR = min(GR, AnalystGrowth)
+    
     return GR
 
 def calculate_PE(ticker, GR):
     info = ticker.info
     TPE = info.get('trailingPE')
-  
-    try:
-        full_financials = ticker.get_earnings_dates(limit=50) 
-    except:
-        full_financials = ticker.get_earnings_dates()
-  
-    annual_eps = ticker.financials.loc['Diluted EPS'].dropna()
-  
-    historical_pe_list = []
-  
-    for date, eps in annual_eps.items():
-        price_history = ticker.history(start=date - pd.Timedelta(days=5), end=date + pd.Timedelta(days=5))
-        if not price_history.empty:
-            price = price_history['Close'].iloc[-1]
-            pe = price / eps
-            historical_pe_list.append({'Date': date.year, 'Close': price, 'EPS': eps, 'PE': pe})
-  
-    pe_df = pd.DataFrame(historical_pe_list)
-    if not pe_df.empty:
-        avg_pe = pe_df['PE'].mean()
-  
-    PE = min(TPE, avg_pe, GR*2*100)
+    full_financials = ticker.financials
+    
+    eps_names = ["Diluted EPS", "Diluted EPS Available To Common", "Basic EPS",
+             "Diluted EPS Available To Common Stockholders"]
+
+    full_financials = full_financials.reset_index()
+
+    # TODO: the try handles EPS,m if it is Diluted or Basic and if it doent appear, it skips it and uses the min between TPE and GR*2. The next task is to calculate the PE from the NetIncome and shares outsatanding.  
+
+    if full_financials.index.isin(eps_names).any():
+        try:
+            annual_eps = ticker.financials.loc['Diluted EPS'].dropna()
+        except:
+            annual_eps = ticker.financials.loc['Basic EPS'].dropna()
+    else:
+        #annual_eps = ticker.earnings_history["epsActual"]
+        annual_eps = float('nan')
+
+    print(annual_eps)
+    
+    
+    if np.isnan(annual_eps):
+        avg_pe = float('nan')
+        PE = min(TPE, GR*2*100)
+    else:
+        historical_pe_list = []
+        for date, eps in annual_eps.items():
+            price_history = ticker.history(start=date - pd.Timedelta(days=5), end=date + pd.Timedelta(days=5))
+            if not price_history.empty:
+                price = price_history['Close'].iloc[-1]
+                pe = price / eps
+                historical_pe_list.append({'Date': date.year, 'Close': price, 'EPS': eps, 'PE': pe})
+    
+        pe_df = pd.DataFrame(historical_pe_list)
+        if not pe_df.empty:
+            avg_pe = pe_df['PE'].mean()
+        PE = min(TPE, avg_pe, GR*2*100)
 
     return PE
 
@@ -268,8 +293,8 @@ def calculate_valuations(rule1_tickers):
         PE = calculate_PE(ticker, GR)
         FutureValue = EPS * (1 + GR) ** 5  * (1 + (GR*0.8)) ** 3 * (1 + (GR*0.5)) ** 2   * PE
         CurrentValue = FutureValue / (1.15) ** 10
-
-        #current_price = ticker.info['regularMarketPrice']
+        #logging.info("Current Value correctly calculated for: ", ticker_symbol)
+        #print(CurrentValue)
         current_price = ticker.info.get('regularMarketPrice') or ticker.info.get('currentPrice')
         buy_sell_signal = "BUY" if current_price < CurrentValue else ""
 
@@ -281,6 +306,7 @@ def calculate_valuations(rule1_tickers):
         })
 
 try:
+    logging.info("Fisrt Try, to Calcultate Valuations")
     calculate_valuations(rule1_tickers)
     valuation_df = pd.DataFrame(valuation_data).set_index('Ticker')
     rule1_df = pd.merge(rule1_df, valuation_df, left_index=True, right_index=True)
