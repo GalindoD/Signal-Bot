@@ -100,6 +100,7 @@ def create_signal_df(df, ticker):
 
 rule1_tickers = ["AAPL", "AEM", "AGI", "ANET", "ASML", "AU", "AVGO", "AMZN",
                  "BRK-B",
+                 "CRWD",
                  "DXCM", "EME", "FIX", "FN", "FNV", "FTNT", "GCT", 
                  "GFI", "GMED", 
                  "GOOG", "GRMN", "INTU", 
@@ -258,8 +259,6 @@ def calculate_PE(ticker, GR):
     else:
         #annual_eps = ticker.earnings_history["epsActual"]
         annual_eps = float('nan')
-
-    print(annual_eps)
     
     
     if np.isnan(annual_eps):
